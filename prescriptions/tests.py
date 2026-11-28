@@ -18,6 +18,7 @@ from prescriptions.services import (
     create_refill_prescription,
     days_waiting,
     delete_prescription,
+    is_waiting_too_long,
     mark_collected,
     mark_ready,
     mark_returned,
@@ -29,6 +30,7 @@ from prescriptions.services import (
     status_steps,
     uncollected_count,
     uncollected_rows,
+    waiting_too_long,
 )
 from sales.models import Sale
 
@@ -930,6 +932,44 @@ class ReadyOrdersTests(ReadyOrdersTestData):
     def test_1_3_each_row_carries_its_days_waiting(self):
         self.make_ready(self.samira, hours_ago=48)
         self.assertEqual(ready_rows()[0]["days_waiting"], 2)
+
+
+class WaitingTooLongTests(ReadyOrdersTestData):
+    def waiting_of(self, patient):
+        return [row["prescription"] for row in waiting_too_long(patient)]
+
+    def test_12_3_a_prescription_ready_for_more_than_2_days_is_listed(self):
+        prescription = self.make_ready(self.samira, hours_ago=49)
+        self.assertEqual(self.waiting_of(self.samira), [prescription])
+        self.assertTrue(is_waiting_too_long(prescription))
+
+    def test_12_3_a_prescription_ready_for_less_than_2_days_is_not_listed(self):
+        prescription = self.make_ready(self.samira, hours_ago=47)
+        self.assertEqual(self.waiting_of(self.samira), [])
+        self.assertFalse(is_waiting_too_long(prescription))
+
+    def test_12_3_only_that_patients_prescriptions_are_listed(self):
+        self.make_ready(self.ahmad, hours_ago=72)
+        self.assertEqual(self.waiting_of(self.samira), [])
+
+    def test_12_3_a_collected_prescription_is_not_listed(self):
+        Prescription.objects.create(
+            patient=self.samira, status="collected", ready_at=timezone.now() - timedelta(days=5)
+        )
+        self.assertEqual(self.waiting_of(self.samira), [])
+
+    def test_12_3_the_oldest_comes_first(self):
+        newer = self.make_ready(self.samira, hours_ago=50)
+        older = self.make_ready(self.samira, hours_ago=100)
+        self.assertEqual(self.waiting_of(self.samira), [older, newer])
+
+    def test_12_3_each_row_has_its_items_and_days_waiting(self):
+        prescription = self.make_ready(self.samira, hours_ago=72)
+        item = PrescriptionItem.objects.create(
+            prescription=prescription, medicine=self.metformin, quantity=60, days_of_supply=30
+        )
+        row = waiting_too_long(self.samira)[0]
+        self.assertEqual((row["items"], row["days_waiting"]), ([item], 3))
 
 
 class ReadyOrdersPageTests(ReadyOrdersTestData):

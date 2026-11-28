@@ -23,6 +23,7 @@ from reservations.services import (
     delay_refill,
     expire_reservations,
     medicine_availability,
+    medicine_cards,
     minutes_left,
     new_refill_count,
     open_refill_count,
@@ -773,11 +774,22 @@ class CaregiverRefillTests(RefillTestData):
     def test_12_2_the_caregiver_is_told_about_a_delay_too(self):
         delay_refill(request_refill(self.omar, self.metformin_item), next_week())
         self.assertEqual(set(Notification.objects.values_list("user__username", flat=True)), {"omars_father", "omar"})
+        notification = Notification.objects.get(user=self.omar)
         self.assertEqual(
-            Notification.objects.get(user=self.omar, text__contains="is delayed").text,
-            f"Omar's Father's refill of Metformin 500 mg is delayed, expected {next_week():%d %b %Y}.",
+            (notification.text, notification.link),
+            (f"Omar's Father's refill of Metformin 500 mg is delayed, expected {next_week():%d %b %Y}.", "/"),
         )
-        self.assertEqual(Notification.objects.filter(user=self.omar, text__startswith="Refill requested").count(), 1)
+
+    def test_12_2_requesting_or_approving_a_refill_sends_no_notification(self):
+        approve_refill(request_refill(self.omar, self.metformin_item))
+        self.assertFalse(Notification.objects.exists())
+
+    def test_12_2_a_refill_asked_from_family_access_returns_there(self):
+        self.client.force_login(self.omar)
+        response = self.client.post(
+            f"/reservations/refills/request/{self.metformin_item.pk}/", {"return_to": "family"}
+        )
+        self.assertRedirects(response, "/family/")
 
     def test_12_2_each_row_says_which_caregiver_asked(self):
         request_refill(self.omar, self.metformin_item)
@@ -791,6 +803,96 @@ class CaregiverRefillTests(RefillTestData):
         response = self.client.get("/prescriptions/", {"show": "refills"})
         self.assertContains(response, '<small class="refill-requested-by">By caregiver Omar</small>', html=True)
         self.assertContains(response, "By caregiver", count=1)
+
+
+def made_ready(patient, medicine, hours_ago):
+    prescription = Prescription.objects.create(
+        patient=patient, status="ready", ready_at=timezone.now() - timedelta(hours=hours_ago)
+    )
+    return PrescriptionItem.objects.create(prescription=prescription, medicine=medicine, quantity=30, days_of_supply=30)
+
+
+def readable_date(day):
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+class MedicineCardsTests(RefillTestData):
+    def card_for(self, medicine):
+        return next(card for card in medicine_cards(self.father) if card["item"].medicine == medicine)
+
+    def test_12_2_a_long_term_medicine_shows_its_next_refill(self):
+        card = self.card_for(self.losartan)
+        runs_out = timezone.localdate() + timedelta(days=30)
+        self.assertEqual(card["item"], self.losartan_item)
+        self.assertEqual(
+            (card["status"], card["note"], card["tone"], card["can_request"]),
+            ("Next refill in 30 days", readable_date(runs_out), "refill", True),
+        )
+
+    def test_12_2_a_medicine_due_today_or_overdue_says_so(self):
+        Prescription.objects.filter(pk=self.losartan_item.prescription_id).update(
+            collected_at=timezone.now() - timedelta(days=30)
+        )
+        Prescription.objects.filter(pk=self.metformin_item.prescription_id).update(
+            collected_at=timezone.now() - timedelta(days=32)
+        )
+        self.assertEqual(self.card_for(self.losartan)["status"], "Refill due today")
+        self.assertEqual(self.card_for(self.metformin)["status"], "Refill overdue")
+
+    def test_12_2_each_medicine_has_one_card(self):
+        Prescription.objects.filter(pk=self.losartan_item.prescription_id).update(
+            collected_at=timezone.now() - timedelta(days=40)
+        )
+        newest = collected_item(self.father, self.losartan)
+        self.assertEqual(len(medicine_cards(self.father)), 2)
+        self.assertEqual(self.card_for(self.losartan)["item"], newest)
+
+    def test_12_2_a_requested_refill_cannot_be_asked_again(self):
+        request_refill(self.father_user, self.losartan_item)
+        card = self.card_for(self.losartan)
+        self.assertEqual(
+            (card["status"], card["note"], card["tone"], card["can_request"]),
+            ("Refill requested", "Sent to the pharmacist", "waiting", False),
+        )
+
+    def test_12_2_a_delayed_refill_shows_its_expected_date(self):
+        delay_refill(request_refill(self.father_user, self.losartan_item), next_week())
+        card = self.card_for(self.losartan)
+        self.assertEqual(
+            (card["status"], card["note"], card["can_request"]),
+            ("Refill delayed", f"Expected {readable_date(next_week())}", False),
+        )
+
+    def test_12_2_an_approved_refill_is_being_prepared(self):
+        new_prescription = approve_refill(request_refill(self.father_user, self.losartan_item))
+        card = self.card_for(self.losartan)
+        self.assertEqual(card["item"].prescription, new_prescription)
+        self.assertEqual(
+            (card["status"], card["note"], card["tone"], card["can_request"]),
+            ("Being prepared", "Received at the pharmacy", "waiting", False),
+        )
+
+    def test_12_3_a_ready_prescription_is_ready_for_pickup(self):
+        item = made_ready(self.father, self.metformin, hours_ago=5)
+        card = self.card_for(self.metformin)
+        self.assertEqual(card["item"], item)
+        self.assertEqual(
+            (card["status"], card["note"], card["tone"], card["can_request"]),
+            ("Ready for pickup", "Waiting at the pharmacy", "ready", False),
+        )
+
+    def test_12_3_after_2_days_it_is_not_collected_yet(self):
+        item = made_ready(self.father, self.metformin, hours_ago=72)
+        ready_on = timezone.localtime(item.prescription.ready_at)
+        card = self.card_for(self.metformin)
+        self.assertEqual(
+            (card["status"], card["note"], card["tone"]),
+            ("Not collected yet", f"Ready since {ready_on:%A}, {ready_on:%b} {ready_on.day}", "late"),
+        )
+
+    def test_12_2_another_patients_medicines_are_not_shown(self):
+        made_ready(self.samira, self.metformin, hours_ago=72)
+        self.assertEqual(self.card_for(self.metformin)["item"], self.metformin_item)
 
 
 class DelayRefillPageTests(RefillPagesTestData):

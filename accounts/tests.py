@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.template.defaultfilters import date
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase
 from django.utils import timezone
 
 from accounts.models import CaregiverLink
@@ -19,6 +19,7 @@ from accounts.services import (
     landing_page,
     revoke_caregiver,
 )
+from accounts.views import PATIENT_TEXT_SIZE_COOKIE
 from assistant.questions import answer_question, pass_to_pharmacist
 from core.models import ActivityLog, Notification
 from core.services import log_action, notify, unread_count
@@ -824,6 +825,117 @@ class CaregiverAlertsTests(FamilyTestData):
         self.assertContains(self.family_page(), "No notifications yet.")
 
 
+class CaregiverMedicinesTestData(FamilyTestData):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.atorvastatin = Medicine.objects.create(
+            name="Atorvastatin",
+            strength="20 mg",
+            barcode="1000000000005",
+            drug_class=DrugClass.objects.create(name="Statins"),
+            price=Decimal("9.00"),
+            minimum_quantity=5,
+        )
+        cls.amlodipine = Medicine.objects.create(
+            name="Amlodipine",
+            strength="5 mg",
+            barcode="1000000000006",
+            drug_class=DrugClass.objects.create(name="Calcium channel blockers"),
+            price=Decimal("5.00"),
+            minimum_quantity=5,
+        )
+
+    def setUp(self):
+        self.omar_link = CaregiverLink.objects.create(patient=self.father, caregiver=self.omar)
+
+    def ready_days_ago(self, patient, days):
+        prescription = Prescription.objects.create(
+            patient=patient, status="ready", ready_at=timezone.now() - timedelta(days=days)
+        )
+        PrescriptionItem.objects.create(prescription=prescription, medicine=self.atorvastatin, quantity=30, days_of_supply=30)
+        return prescription
+
+    def page_for(self, user, address):
+        self.client.force_login(user)
+        return self.client.get(address)
+
+
+class CaregiverMedicinesTests(CaregiverMedicinesTestData):
+    def test_12_2_the_caregiver_sees_the_patients_medicines(self):
+        item = collected_days_ago(self.father, self.amlodipine, 10)
+        response = self.page_for(self.omar, "/family/")
+        self.assertContains(response, "Khalil Nassar’s Medicines")
+        self.assertContains(response, "Here are the medications you’re managing for Khalil Nassar.")
+        self.assertContains(response, "Amlodipine 5 mg")
+        self.assertContains(response, "Calcium channel blockers")
+        self.assertContains(response, "Next refill in 20 days")
+        self.assertContains(response, "60 units · 30-day supply")
+        self.assertContains(response, f"Prescription #{item.prescription_id}")
+
+    def test_12_2_a_refill_is_requested_from_the_card_and_comes_back_here(self):
+        item = collected_days_ago(self.father, self.amlodipine, 10)
+        response = self.page_for(self.omar, "/family/")
+        self.assertContains(response, f'action="/reservations/refills/request/{item.pk}/"')
+        self.assertContains(response, '<input type="hidden" name="return_to" value="family">', html=True)
+
+    def test_12_2_the_card_links_to_the_prescription(self):
+        prescription = self.ready_days_ago(self.father, 1)
+        response = self.page_for(self.omar, "/family/")
+        self.assertContains(response, f'href="/prescriptions/mine/#prescription-{prescription.pk}"')
+        self.assertContains(response, "Pickup Details")
+
+    def test_12_3_a_prescription_waiting_more_than_2_days_is_not_collected_yet(self):
+        prescription = self.ready_days_ago(self.father, 3)
+        ready_on = timezone.localtime(prescription.ready_at)
+        response = self.page_for(self.omar, "/family/")
+        self.assertContains(response, "Not collected yet")
+        self.assertContains(response, f"Ready since {ready_on:%A}, {ready_on:%b} {ready_on.day}")
+
+    def test_12_2_a_patient_on_their_own_record_gets_no_medicines_card(self):
+        self.ready_days_ago(self.samira, 3)
+        self.assertNotContains(self.page_for(self.samira_user, "/family/"), "family-medicines")
+
+    def test_12_2_after_access_is_removed_the_medicines_are_gone(self):
+        self.ready_days_ago(self.father, 3)
+        revoke_caregiver(self.father, self.omar_link.pk)
+        self.assertNotContains(self.page_for(self.omar, "/family/"), "Atorvastatin")
+
+    def test_12_2_opening_pages_sends_no_notifications(self):
+        collected_days_ago(self.father, self.amlodipine, 27)
+        self.ready_days_ago(self.father, 3)
+        for address in ["/family/", "/notifications/", "/home/"]:
+            self.page_for(self.omar, address)
+        self.assertFalse(Notification.objects.exists())
+
+    def test_12_1_there_is_no_profile_photo_upload(self):
+        self.assertNotContains(self.page_for(self.omar, "/family/"), "family-photo")
+        self.assertEqual(self.client.post("/family/photo/me/").status_code, 404)
+
+
+class CaregiverHomeTests(CaregiverMedicinesTestData):
+    def test_12_3_the_home_page_lists_a_prescription_ready_for_more_than_2_days(self):
+        prescription = self.ready_days_ago(self.father, 3)
+        ready_on = timezone.localtime(prescription.ready_at)
+        response = self.page_for(self.omar, "/home/")
+        self.assertContains(response, "Not collected yet")
+        self.assertContains(response, f"Ready since {ready_on:%A}, {ready_on:%b} {ready_on.day}")
+        self.assertContains(response, "Atorvastatin 20 mg has been waiting for 3 days.")
+
+    def test_12_3_a_prescription_ready_for_less_than_2_days_is_not_listed(self):
+        self.ready_days_ago(self.father, 1)
+        self.assertNotContains(self.page_for(self.omar, "/home/"), "Not collected yet")
+
+    def test_12_3_a_patient_on_their_own_home_gets_no_list(self):
+        self.ready_days_ago(self.samira, 3)
+        self.assertNotContains(self.page_for(self.samira_user, "/home/"), "Not collected yet")
+
+    def test_12_3_after_access_is_removed_nothing_is_listed(self):
+        self.ready_days_ago(self.father, 3)
+        revoke_caregiver(self.father, self.omar_link.pk)
+        self.assertNotContains(self.page_for(self.omar, "/home/"), "Not collected yet")
+
+
 class RolePermissionTests(TestCase):
     def test_8_2_only_the_owner_role_is_owner(self):
         self.assertTrue(is_owner(get_user_model()(role="owner")))
@@ -1202,3 +1314,90 @@ class ActivityLogCardTests(StaffPagesTestData):
         response = self.client.get("/staff/")
         self.assertContains(response, '<td class="log-action safety-decision">Safety decision</td>', html=True)
         self.assertContains(response, '<td class="log-action">Recorded delivery</td>', html=True)
+
+
+class PatientTextSizeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.patient = get_user_model().objects.create_user(username="samira", password="test-pass", role="patient")
+        cls.pharmacist = get_user_model().objects.create_user(username="rana", password="test-pass", role="pharmacist")
+
+    def setUp(self):
+        self.client.force_login(self.patient)
+
+    def choose_size(self, size, next_page="/home/"):
+        return self.client.post("/settings/text-size/", {"text_size": size, "next": next_page})
+
+    def test_r1_the_standard_size_is_chosen_at_first(self):
+        response = self.client.get("/home/")
+        self.assertContains(response, 'aria-label="Choose text size"')
+        self.assertContains(response, 'value="standard" class="patient-text-option selected"')
+        self.assertNotContains(response, "patient-text-large")
+        self.assertNotContains(response, "patient-text-extra-large")
+
+    def test_r1_the_large_size_stays_on_every_patient_page(self):
+        response = self.choose_size("large", "/family/?tab=care")
+        self.assertRedirects(response, "/family/?tab=care", fetch_redirect_response=False)
+        self.assertEqual(response.cookies[PATIENT_TEXT_SIZE_COOKIE].value, "large")
+        for address in ["/home/", "/family/", "/patients/my/", "/notifications/", "/reservations/find/", "/prescriptions/mine/"]:
+            with self.subTest(page=address):
+                page = self.client.get(address)
+                self.assertContains(page, 'class="console-page patient-page patient-text-large ')
+                self.assertContains(page, 'value="large" class="patient-text-option selected"')
+
+    def test_r1_the_assistant_has_the_same_control(self):
+        self.choose_size("extra_large")
+        response = self.client.get("/assistant/")
+        self.assertContains(response, 'class="chat-page patient-text-extra-large"')
+        self.assertContains(response, 'value="extra_large" class="patient-text-option selected"')
+        self.choose_size("large", "/assistant/")
+        self.assertContains(self.client.get("/assistant/"), 'class="chat-page patient-text-large"')
+
+    def test_r1_extra_large_and_back_to_standard(self):
+        self.assertEqual(self.choose_size("extra_large").cookies[PATIENT_TEXT_SIZE_COOKIE].value, "extra_large")
+        self.assertContains(self.client.get("/home/"), "patient-text-extra-large")
+        self.choose_size("standard")
+        standard = self.client.get("/home/")
+        self.assertNotContains(standard, "patient-text-extra-large")
+        self.assertNotContains(standard, "patient-text-large")
+        self.assertContains(standard, 'value="standard" class="patient-text-option selected"')
+
+    def test_r1_the_choice_is_kept_for_a_year(self):
+        cookie = self.choose_size("large").cookies[PATIENT_TEXT_SIZE_COOKIE]
+        self.assertEqual(cookie["max-age"], 365 * 24 * 60 * 60)
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
+
+    def test_r1_an_unknown_size_is_refused(self):
+        for size in ["", "tiny", "huge", "<script>"]:
+            with self.subTest(size=size):
+                response = self.choose_size(size)
+                self.assertEqual(response.status_code, 400)
+                self.assertNotIn(PATIENT_TEXT_SIZE_COOKIE, response.cookies)
+
+    def test_r1_the_choice_never_sends_you_off_the_site(self):
+        response = self.choose_size("large", "https://example.com/away")
+        self.assertRedirects(response, "/home/", fetch_redirect_response=False)
+
+    def test_r1_only_patients_can_choose_and_only_by_post(self):
+        self.assertEqual(self.client.get("/settings/text-size/").status_code, 405)
+        self.client.force_login(self.pharmacist)
+        refused = self.choose_size("large")
+        self.assertEqual(refused.status_code, 403)
+        self.assertNotIn(PATIENT_TEXT_SIZE_COOKIE, refused.cookies)
+
+    def test_r1_signed_out_visitors_go_to_the_patient_sign_in(self):
+        self.client.logout()
+        response = self.choose_size("large")
+        self.assertRedirects(response, "/login/?next=/settings/text-size/", fetch_redirect_response=False)
+
+    def test_r1_the_form_needs_its_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.patient)
+        response = client.post("/settings/text-size/", {"text_size": "large"})
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(PATIENT_TEXT_SIZE_COOKIE, response.cookies)
+
+    def test_r1_staff_pages_have_no_text_size_control(self):
+        self.client.force_login(self.pharmacist)
+        self.assertNotContains(self.client.get("/dashboard/"), 'aria-label="Choose text size"')
