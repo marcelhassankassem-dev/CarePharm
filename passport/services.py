@@ -66,6 +66,12 @@ def patients_cared_for(user):
     return patients.order_by("name")
 
 
+def is_caregiver_of(user, patient):
+    if patient is None:
+        return False
+    return patients_cared_for(user).filter(pk=patient.pk).exists()
+
+
 def viewable_patients(user):
     own_record = patient_of(user)
     cared_for = list(patients_cared_for(user))
