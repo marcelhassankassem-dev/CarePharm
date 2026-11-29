@@ -4180,8 +4180,6 @@ a.home-card {
 .notification.unread {
     border-color: #14756f;
     background: #f3faf8;
-    font-weight: 700;
-    color: #0f2233;
 }
 
 .notification-icon {
@@ -4192,11 +4190,49 @@ a.home-card {
     width: 42px;
     height: 42px;
     border-radius: 50%;
-    background: #e3f4f0;
+    background: #e6f0fb;
+}
+
+.notification-icon.ready {
+    background: #fde8ea;
+}
+
+.notification-icon.delayed {
+    background: #fbd9dd;
+}
+
+.notification-alert {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #c8102e;
 }
 
 .notification-text {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
     flex: 1;
+}
+
+.notification-title {
+    font-size: 14.5px;
+    color: #0f2233;
+}
+
+.notification-time {
+    font-size: 12px;
+    color: #7c8a96;
+}
+
+.notification-message {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #4f6070;
 }
 
 .availability-reserve button {

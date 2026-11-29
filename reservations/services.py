@@ -150,7 +150,7 @@ def delay_refill(refill_request, expected_on):
     item = refill_request.prescription_item
     patient = item.prescription.patient
     text = f"{patient.name}'s refill of {item.medicine} is delayed, expected {expected_on:%d %b %Y}."
-    return notify_patient(patient, text, "/")
+    return notify_patient(patient, text, "/", "delayed")
 
 
 def get_refill_request(refill_request_id):

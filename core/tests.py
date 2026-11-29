@@ -13,10 +13,12 @@ from core.services import (
     activity_log,
     log_action,
     mark_all_read,
+    notification_rows,
     notifications_for,
     notify,
     notify_patient,
     pharmacy_details,
+    time_ago,
     unread_count,
 )
 from inventory.models import Batch, DrugClass, Medicine
@@ -447,6 +449,12 @@ class SeedDemoCaregiverTests(TestCase):
     def test_12_2_alerts_about_prescriptions_already_collected_are_read(self):
         self.assertEqual(unread_count(self.omar), 2)
 
+    def test_12_2_omars_alerts_carry_the_times_of_their_events(self):
+        ready = Notification.objects.get(user=self.omar, text__contains="Atorvastatin")
+        delayed = Notification.objects.get(user=self.omar, kind="delayed")
+        self.assertEqual((ready.kind, time_ago(ready.created_at)), ("ready", "3 days ago"))
+        self.assertEqual(time_ago(delayed.created_at), "18 hours ago")
+
     def test_12_2_omar_can_ask_for_a_refill_of_his_fathers_amlodipine(self):
         father = Patient.objects.get(name="Omar's Father")
         amlodipine = next(card for card in medicine_cards(father) if card["item"].medicine.name == "Amlodipine")
@@ -624,6 +632,37 @@ class NotificationTests(TestCase):
         self.assertEqual(unread_count(self.samira), 0)
         self.assertEqual(unread_count(maya), 1)
 
+    def test_12_2_a_notification_keeps_its_kind_and_time(self):
+        before = timezone.now()
+        notification = notify(self.samira, "Ready", "/prescriptions/mine/", "ready")
+        self.assertEqual((notification.kind, notification.get_kind_display()), ("ready", "Medicine ready for pickup"))
+        self.assertGreaterEqual(notification.created_at, before)
+
+    def test_12_2_without_a_kind_it_is_a_pharmacy_update(self):
+        notification = notify(self.samira, "Hello", "/")
+        self.assertEqual((notification.kind, notification.get_kind_display()), ("update", "Pharmacy update"))
+
+    def test_12_2_time_ago_wording(self):
+        now = timezone.now()
+        cases = [
+            (timedelta(seconds=30), "Just now"),
+            (timedelta(minutes=1), "1 minute ago"),
+            (timedelta(minutes=5), "5 minutes ago"),
+            (timedelta(hours=1), "1 hour ago"),
+            (timedelta(hours=2, minutes=40), "2 hours ago"),
+            (timedelta(days=1), "1 day ago"),
+            (timedelta(days=3, hours=5), "3 days ago"),
+        ]
+        for age, wording in cases:
+            with self.subTest(wording=wording):
+                self.assertEqual(time_ago(now - age, now), wording)
+
+    def test_12_2_each_row_has_its_notification_and_age(self):
+        notification = notify(self.samira, "Ready", "/a/")
+        Notification.objects.filter(pk=notification.pk).update(created_at=timezone.now() - timedelta(hours=2))
+        rows = notification_rows(notifications_for(self.samira))
+        self.assertEqual([(row["notification"], row["age"]) for row in rows], [(notification, "2 hours ago")])
+
 
 class NotificationsPageTests(TestCase):
     @classmethod
@@ -671,6 +710,22 @@ class NotificationsPageTests(TestCase):
 
     def test_9_2_no_notifications_says_so(self):
         self.assertContains(self.client.get("/notifications/"), "No notifications yet.")
+
+    def test_12_2_each_row_has_its_title_time_and_icon(self):
+        notification = notify(self.maya, "Maya's prescription is ready for pickup.", "/prescriptions/mine/", "ready")
+        Notification.objects.filter(pk=notification.pk).update(created_at=timezone.now() - timedelta(hours=2))
+        response = self.client.get("/notifications/")
+        self.assertContains(response, '<strong class="notification-title">Medicine ready for pickup</strong>', html=True)
+        self.assertContains(response, '<small class="notification-time">2 hours ago</small>', html=True)
+        self.assertContains(response, 'class="notification-icon ready"')
+        self.assertContains(response, "notification-ready.svg")
+
+    def test_12_2_each_kind_has_its_own_icon(self):
+        notify(self.maya, "Delayed", "/", "delayed")
+        notify(self.maya, "Answered", "/assistant/questions/", "answer")
+        response = self.client.get("/notifications/")
+        self.assertContains(response, "notification-alert.svg")
+        self.assertContains(response, "notification-reminder.svg")
 
 
 class NotifyPatientTests(TestCase):
@@ -723,6 +778,12 @@ class NotifyCaregiversTests(TestCase):
         ahmad = Patient.objects.create(name="Ahmad", date_of_birth="1980-06-02")
         CaregiverLink.objects.create(patient=ahmad, caregiver=self.omar)
         self.assertEqual(notify_patient(ahmad, "Ready", "/"), [self.omar])
+
+    def test_12_2_the_caregiver_copy_has_the_same_kind(self):
+        CaregiverLink.objects.create(patient=self.father, caregiver=self.omar)
+        notify_patient(self.father, "Refill delayed", "/", "delayed")
+        self.assertEqual(set(Notification.objects.values_list("kind", flat=True)), {"delayed"})
+        self.assertEqual(Notification.objects.count(), 2)
 
     def test_12_2_a_caregiver_is_not_told_about_other_patients(self):
         CaregiverLink.objects.create(patient=self.father, caregiver=self.omar)

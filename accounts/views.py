@@ -21,7 +21,7 @@ from accounts.services import (
     staff_members,
     update_staff_member,
 )
-from core.services import activity_log, latest_notifications, pharmacy_details
+from core.services import activity_log, latest_notifications, notification_rows, pharmacy_details
 from passport.services import is_caregiver_of, patient_name_for, patient_of, patients_cared_for, viewable_patient
 from passport.views import VIEWING_PATIENT, patient_page_data, selected_patient
 from prescriptions.services import waiting_too_long
@@ -111,7 +111,7 @@ def family_page_data(request):
         "cared_for": patients_cared_for(request.user),
         "caregiver_view": caregiver_view,
         "medicine_cards": medicine_cards(viewing) if caregiver_view else [],
-        "notifications": latest_notifications(request.user),
+        "notifications": notification_rows(latest_notifications(request.user)),
     }
 
 

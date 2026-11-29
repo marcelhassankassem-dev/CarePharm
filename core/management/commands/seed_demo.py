@@ -8,7 +8,7 @@ from django.utils import timezone
 from accounts.services import add_caregiver, caregiver_links_of
 from assistant.models import PharmacistQuestion
 from assistant.questions import answer_question, pass_to_pharmacist
-from core.models import ActivityLog
+from core.models import ActivityLog, Notification
 from core.services import mark_all_read
 from inventory.models import Batch, DrugClass, Medicine
 from passport.models import Allergy, CurrentMedicine, PassportShare, Patient
@@ -205,6 +205,15 @@ def move_log_entries_after(log_id, time):
     ActivityLog.objects.filter(pk__gt=log_id).update(time=time)
 
 
+def latest_notification_id():
+    latest = Notification.objects.order_by("-id").first()
+    return latest.pk if latest else 0
+
+
+def move_notifications_after(notification_id, time):
+    Notification.objects.filter(pk__gt=notification_id).update(created_at=time)
+
+
 def demo_prescription(patient_name, medicine_name, strength, quantity, days_of_supply, long_term):
     prescription = create_prescription(Patient.objects.get(name=patient_name))
     medicine = Medicine.objects.get(name=medicine_name, strength=strength)
@@ -217,8 +226,10 @@ def collect_in_the_past(rana, prescription, ready_days, collected_days):
     ready_at = days_ago(ready_days)
     collected_at = days_ago(collected_days)
     log_id = latest_log_id()
+    notification_id = latest_notification_id()
     mark_ready(rana, prescription)
     move_log_entries_after(log_id, ready_at)
+    move_notifications_after(notification_id, ready_at)
     log_id = latest_log_id()
     mark_collected(rana, prescription, "cash")
     move_log_entries_after(log_id, collected_at)
@@ -256,8 +267,10 @@ def create_prescriptions():
     start_preparing(waiting)
     ready_at = days_ago(3)
     log_id = latest_log_id()
+    notification_id = latest_notification_id()
     mark_ready(rana, waiting)
     move_log_entries_after(log_id, ready_at)
+    move_notifications_after(notification_id, ready_at)
     Prescription.objects.filter(pk=waiting.pk).update(created_at=days_ago(4), ready_at=ready_at)
 
     ready = demo_prescription("Maya", "Salbutamol inhaler", "100 mcg", 1, 30, False)
@@ -331,15 +344,19 @@ def create_refill_requests():
     if RefillRequest.objects.exists():
         return
     out_of_stock = demo_refill_request("Omar's Father", "Metformin", "850 mg", 20)
+    notification_id = latest_notification_id()
     delay_refill(out_of_stock, timezone.localdate() + timedelta(days=7))
+    move_notifications_after(notification_id, timezone.now() - timedelta(hours=18))
     omar = get_user_model().objects.get(username="omar")
     demo_refill_request("Omar's Father", "Losartan", "50 mg", 2, omar)
 
 
 def answered_yesterday(patient, question, answer):
     asked = pass_to_pharmacist(patient.user, patient, question)
+    notification_id = latest_notification_id()
     answer_question(asked, answer)
     yesterday = timezone.now() - timedelta(days=1)
+    move_notifications_after(notification_id, yesterday)
     PharmacistQuestion.objects.filter(pk=asked.pk).update(
         asked_at=yesterday - timedelta(hours=2),
         answered_at=yesterday,

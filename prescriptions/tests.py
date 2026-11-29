@@ -282,6 +282,11 @@ class ReadyNotificationTests(PrescriptionTestData):
         self.assertEqual(notification.link, "/prescriptions/mine/")
         self.assertFalse(notification.read)
 
+    def test_12_2_a_ready_notification_is_titled_medicine_ready_for_pickup(self):
+        mark_ready(self.rana, self.prescription)
+        notification = Notification.objects.get()
+        self.assertEqual((notification.kind, notification.get_kind_display()), ("ready", "Medicine ready for pickup"))
+
     def test_9_2_a_patient_with_no_login_is_not_notified(self):
         self.samira.user = None
         self.samira.save()
