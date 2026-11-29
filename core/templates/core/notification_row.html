@@ -1,0 +1,18 @@
+{% load static %}
+<a href="{{ row.notification.link }}" class="notification{% if not row.notification.read %} unread{% endif %}">
+    <span class="notification-icon {{ row.notification.kind }}">
+        {% if row.notification.kind == "ready" %}
+        <img src="{% static 'core/images/notification-ready.svg' %}" alt="">
+        {% elif row.notification.kind == "delayed" %}
+        <span class="notification-alert"><img src="{% static 'core/images/notification-alert.svg' %}" alt=""></span>
+        {% else %}
+        <img src="{% static 'core/images/notification-reminder.svg' %}" alt="">
+        {% endif %}
+    </span>
+    <span class="notification-text">
+        <strong class="notification-title">{{ row.notification.get_kind_display }}</strong>
+        <small class="notification-time">{{ row.age }}</small>
+        <span class="notification-message">{{ row.notification.text }}</span>
+    </span>
+    <img class="notification-arrow" src="{% static 'core/images/notification-arrow.svg' %}" alt="">
+</a>

@@ -449,6 +449,12 @@ class SeedDemoCaregiverTests(TestCase):
     def test_12_2_alerts_about_prescriptions_already_collected_are_read(self):
         self.assertEqual(unread_count(self.omar), 2)
 
+    def test_12_2_omars_alerts_carry_the_times_of_their_events(self):
+        ready = Notification.objects.get(user=self.omar, text__contains="Atorvastatin")
+        delayed = Notification.objects.get(user=self.omar, kind="delayed")
+        self.assertEqual((ready.kind, time_ago(ready.created_at)), ("ready", "3 days ago"))
+        self.assertEqual(time_ago(delayed.created_at), "18 hours ago")
+
     def test_12_2_omar_can_ask_for_a_refill_of_his_fathers_amlodipine(self):
         father = Patient.objects.get(name="Omar's Father")
         amlodipine = next(card for card in medicine_cards(father) if card["item"].medicine.name == "Amlodipine")
