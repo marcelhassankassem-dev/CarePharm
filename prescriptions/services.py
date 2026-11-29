@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -20,6 +22,7 @@ TRACKER_STEPS = [
     ("collected", "Collected"),
 ]
 PATIENT_PRESCRIPTIONS_LINK = "/prescriptions/mine/"
+READY_TOO_LONG = timedelta(days=2)
 
 
 def check_status(prescription, status, problem):
@@ -75,17 +78,36 @@ def days_waiting(prescription):
     return (timezone.localdate() - timezone.localdate(prescription.ready_at)).days
 
 
+def ready_row(prescription):
+    return {
+        "prescription": prescription,
+        "items": list(items_of(prescription)),
+        "days_waiting": days_waiting(prescription),
+    }
+
+
 def ready_rows(search=""):
     prescriptions = ready_prescriptions().select_related("patient").order_by("ready_at", "id")
     prescriptions = patients_matching(prescriptions, search)
-    return [
-        {
-            "prescription": prescription,
-            "items": list(items_of(prescription)),
-            "days_waiting": days_waiting(prescription),
-        }
-        for prescription in prescriptions
-    ]
+    return [ready_row(prescription) for prescription in prescriptions]
+
+
+def is_waiting_too_long(prescription):
+    return prescription.ready_at <= timezone.now() - READY_TOO_LONG
+
+
+def waiting_too_long(patient):
+    cutoff = timezone.now() - READY_TOO_LONG
+    prescriptions = ready_prescriptions().filter(patient=patient, ready_at__lte=cutoff).order_by("ready_at", "id")
+    return [ready_row(prescription) for prescription in prescriptions]
+
+
+def uncollected_items(patient):
+    return (
+        PrescriptionItem.objects.filter(prescription__patient=patient, prescription__status__in=UNCOLLECTED_STATUSES)
+        .select_related("medicine__drug_class", "prescription")
+        .order_by("prescription__created_at", "id")
+    )
 
 
 def prescriptions_of(patient):
@@ -175,7 +197,6 @@ def mark_ready(user, prescription):
     prescription.status = "ready"
     prescription.ready_at = timezone.now()
     prescription.save()
-    # notify_patient also sends to authorized caregivers; avoid duplicates.
     notify_patient(prescription.patient, ready_text(prescription, items), PATIENT_PRESCRIPTIONS_LINK)
 
 

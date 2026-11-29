@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="63" height="41.8999" viewBox="0 0 63 41.8999" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Tablet">
+<path id="bottom circle" d="M31.5 41.8999C48.6208 41.8999 62.5 33.841 62.5 23.8999C62.5 13.9588 48.6208 5.8999 31.5 5.8999C14.3792 5.8999 0.5 13.9588 0.5 23.8999C0.5 33.841 14.3792 41.8999 31.5 41.8999Z" fill="#DCE2E7"/>
+<path id="top circle" d="M31.5 36.5C48.6208 36.5 62.5 28.4411 62.5 18.5C62.5 8.55887 48.6208 0.5 31.5 0.5C14.3792 0.5 0.5 8.55887 0.5 18.5C0.5 28.4411 14.3792 36.5 31.5 36.5Z" fill="#FBFCFD" stroke="#D8DEE4"/>
+<path id="line" d="M14.45 21.1998L48.5499 15.7998" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#D8DEE4"/>
+</g>
+</svg>

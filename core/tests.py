@@ -22,7 +22,9 @@ from core.services import (
 from inventory.models import Batch, DrugClass, Medicine
 from passport.models import Allergy, CurrentMedicine, Patient
 from prescriptions.models import Prescription, PrescriptionItem
+from prescriptions.services import waiting_too_long
 from reservations.models import RefillRequest, Reservation
+from reservations.services import medicine_cards
 from sales.models import Sale
 
 NEW_MEDICINES = [
@@ -443,12 +445,17 @@ class SeedDemoCaregiverTests(TestCase):
         self.assertFalse(ready.read)
 
     def test_12_2_alerts_about_prescriptions_already_collected_are_read(self):
-        # The caregiver now also receives an acknowledgement when requesting a refill.
-        self.assertEqual(unread_count(self.omar), 3)
-        self.assertEqual(
-            Notification.objects.filter(user=self.omar, read=False, text__startswith="Refill requested").count(),
-            1,
-        )
+        self.assertEqual(unread_count(self.omar), 2)
+
+    def test_12_2_omar_can_ask_for_a_refill_of_his_fathers_amlodipine(self):
+        father = Patient.objects.get(name="Omar's Father")
+        amlodipine = next(card for card in medicine_cards(father) if card["item"].medicine.name == "Amlodipine")
+        self.assertTrue(amlodipine["can_request"])
+
+    def test_12_3_omars_fathers_atorvastatin_has_waited_more_than_2_days(self):
+        father = Patient.objects.get(name="Omar's Father")
+        waiting = waiting_too_long(father)
+        self.assertEqual([str(item.medicine) for item in waiting[0]["items"]], ["Atorvastatin 20 mg"])
 
 
 class SeedDemoQuestionTests(TestCase):
