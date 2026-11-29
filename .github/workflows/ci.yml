@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v5
 
@@ -26,3 +27,77 @@ jobs:
 
       - name: Run tests
         run: python manage.py test
+
+      - name: Log in to GitHub Container Registry
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Docker image
+        if: github.ref == 'refs/heads/main'
+        run: docker build -t ghcr.io/marcelhassankassem-dev/carepharm:latest .
+
+      - name: Push Docker image
+        if: github.ref == 'refs/heads/main'
+        run: docker push ghcr.io/marcelhassankassem-dev/carepharm:latest
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, carepharm-deploy]
+    steps:
+      - name: Check Docker on Windows
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: docker info
+
+      - name: Check Docker on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: docker info
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull image on Windows
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: docker pull --platform linux/amd64 ghcr.io/marcelhassankassem-dev/carepharm:latest
+
+      - name: Pull image on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: docker pull --platform linux/amd64 ghcr.io/marcelhassankassem-dev/carepharm:latest
+
+      - name: Deploy on Windows
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: |
+          $existing = docker ps -aq --filter "name=^/carepharm$"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if ($existing) {
+            docker rm -f carepharm
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          docker run -d --platform linux/amd64 --name carepharm --env-file "$HOME\carepharm.env" -p 127.0.0.1:8000:8000 ghcr.io/marcelhassankassem-dev/carepharm:latest
+          exit $LASTEXITCODE
+
+      - name: Deploy on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          existing=$(docker ps -aq --filter "name=^/carepharm$")
+          if [ -n "$existing" ]; then
+            docker rm -f carepharm
+          fi
+
+          docker run -d --platform linux/amd64 --name carepharm --env-file "$HOME/carepharm.env" -p 127.0.0.1:8000:8000 ghcr.io/marcelhassankassem-dev/carepharm:latest
