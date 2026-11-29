@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="77" height="35.3002" viewBox="0 0 77 35.3002" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Tablet">
+<path id="bottom" d="M61.5 5.30021H15.5C7.21576 5.30021 0.500027 12.0159 0.500027 20.3002C0.500027 28.5845 7.21576 35.3002 15.5 35.3002H61.5C69.7843 35.3002 76.5 28.5845 76.5 20.3002C76.5 12.0159 69.7843 5.30021 61.5 5.30021Z" fill="#DCE2E7"/>
+<path id="top" d="M61.5 0.5H15.5C7.21573 0.5 0.5 7.21573 0.5 15.5C0.5 23.7843 7.21573 30.5 15.5 30.5H61.5C69.7843 30.5 76.5 23.7843 76.5 15.5C76.5 7.21573 69.7843 0.5 61.5 0.5Z" fill="#FBFCFD" stroke="#D8DEE4"/>
+<path id="line" d="M38.4999 6.5V24.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#D8DEE4"/>
+</g>
+</svg>

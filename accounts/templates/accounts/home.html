@@ -19,6 +19,17 @@
 <div class="home-cards">
     {% include "accounts/home_cards.html" with refill_address="#refill-reminders" %}
     <section class="card home-refills" id="refill-reminders">
+        {% for row in waiting_too_long %}
+        <div class="refill-reminder late">
+            <span class="refill-reminder-icon"><img src="{% static 'core/images/family-status-clock-red.svg' %}" alt=""></span>
+            <div class="refill-reminder-text">
+                <strong>Not collected yet</strong>
+                <small>Ready since {{ row.prescription.ready_at|date:"l, M j" }}</small>
+                <p>{% for item in row.items %}{{ item.medicine }}{% if not forloop.last %}, {% endif %}{% endfor %} has been waiting for {{ row.days_waiting }} days.</p>
+            </div>
+            <a href="/prescriptions/mine/#prescription-{{ row.prescription.pk }}" class="row-button">Pickup Details</a>
+        </div>
+        {% endfor %}
         {% for reminder in refill_reminders %}
         <div class="refill-reminder">
             <span class="refill-reminder-icon"><img src="{% static 'core/images/refill-reminder-bell.svg' %}" alt=""></span>
@@ -52,7 +63,7 @@
             {% endif %}
         </div>
         {% empty %}
-        {% if not refill_reminders %}
+        {% if not refill_reminders and not waiting_too_long %}
         <p class="home-refills-empty"><strong>Refill reminders</strong>No refills due. We will remind you 3 days before a long-term medicine runs out.</p>
         {% endif %}
         {% endfor %}
