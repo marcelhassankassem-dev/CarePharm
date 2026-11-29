@@ -815,6 +815,11 @@ class AnswerQuestionTests(QuestionTestCase):
         self.assertEqual(notification.text, "A pharmacist answered Samira Haddad's question.")
         self.assertEqual(notification.link, "/assistant/questions/")
 
+    def test_12_2_an_answer_notification_is_titled_pharmacist_answered(self):
+        answer_question(self.ask(self.samira, GRAPEFRUIT_QUESTION, minutes_ago=60), GRAPEFRUIT_ANSWER)
+        notification = Notification.objects.get(user=self.samira_user)
+        self.assertEqual((notification.kind, notification.get_kind_display()), ("answer", "Pharmacist answered"))
+
     def test_9_4_a_blank_answer_is_refused(self):
         question = self.ask(self.samira, GRAPEFRUIT_QUESTION, minutes_ago=60)
         with self.assertRaises(ValidationError):

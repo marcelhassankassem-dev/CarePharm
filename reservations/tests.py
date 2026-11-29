@@ -730,6 +730,11 @@ class DelayRefillTests(RefillTestData):
         )
         self.assertEqual(notification.link, "/")
 
+    def test_12_2_a_delay_notification_is_titled_refill_delayed(self):
+        delay_refill(request_refill(self.father_user, self.metformin_item), next_week())
+        notification = Notification.objects.get()
+        self.assertEqual((notification.kind, notification.get_kind_display()), ("delayed", "Refill delayed"))
+
     def test_11_4_the_expected_date_must_be_after_today(self):
         refill_request = request_refill(self.father_user, self.metformin_item)
         with self.assertRaises(ValidationError):

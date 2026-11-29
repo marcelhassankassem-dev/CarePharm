@@ -816,6 +816,14 @@ class CaregiverAlertsTests(FamilyTestData):
         self.assertContains(response, "Khalil Nassar&#x27;s prescription is ready for pickup")
         self.assertContains(response, 'href="/prescriptions/mine/" class="notification unread"')
 
+    def test_12_2_the_family_card_shows_the_figma_title_time_and_icon(self):
+        self.make_ready()
+        response = self.family_page()
+        self.assertContains(response, '<strong class="notification-title">Medicine ready for pickup</strong>', html=True)
+        self.assertContains(response, '<small class="notification-time">Just now</small>', html=True)
+        self.assertContains(response, "notification-ready.svg")
+        self.assertContains(response, '<a href="/notifications/" class="family-view-all">View all</a>', html=True)
+
     def test_12_2_opening_the_family_page_keeps_the_alerts_unread(self):
         self.make_ready()
         self.family_page()
