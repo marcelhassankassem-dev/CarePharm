@@ -54,5 +54,5 @@ def answer_question(question, answer):
     question.status = "answered"
     question.answered_at = timezone.now()
     question.save()
-    notify_patient(question.patient, f"A pharmacist answered {question.patient.name}'s question.", MY_QUESTIONS_LINK)
+    notify_patient(question.patient, f"A pharmacist answered {question.patient.name}'s question.", MY_QUESTIONS_LINK, "answer")
     return question
