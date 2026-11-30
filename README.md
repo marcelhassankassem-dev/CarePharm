@@ -26,13 +26,9 @@ python manage.py runserver
 ```
 
 The AI assistant needs a Gemini API key. Copy `.env.example` to `.env` and put the key after `GEMINI_API_KEY=`.
-Never commit `.env`. Everything else works without it.
 
 ## Demo deployment
 
-Every push to `main` runs the tests on GitHub, then publishes the image `ghcr.io/marcelhassankassem-dev/carepharm:latest`
-and replaces the demo on the computer that runs the team's self-hosted runner. The demo opens at
-http://localhost:8000/ on that computer, with fresh demo data after each deploy. Pull requests only run the tests.
 
 To set up that computer once (Windows):
 
@@ -55,9 +51,6 @@ To set up that computer once (Windows):
    ```powershell
    .\run.cmd
    ```
-
-7. In Settings → Actions → General, under fork pull request workflows, choose "Require approval for all external
-   contributors", so nobody outside the team can run code on this computer.
 
 ## Run the tests
 
