@@ -56,9 +56,6 @@ To set up that computer once (Windows):
    .\run.cmd
    ```
 
-7. In Settings → Actions → General, under fork pull request workflows, choose "Require approval for all external
-   contributors", so nobody outside the team can run code on this computer.
-
 ## Run the tests
 
 ```bash
