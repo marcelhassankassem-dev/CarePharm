@@ -3378,7 +3378,7 @@ body {
 }
 
 .console-page.home-page {
-    background: url("images/shelf-photo.png") -382px -2px / 1823px 1026px no-repeat, #e9f4f1;
+    background: url("images/shelf-photo.png") right -2px / calc(100% + 382px) auto no-repeat, #e9f4f1;
 }
 
 .home-content {
