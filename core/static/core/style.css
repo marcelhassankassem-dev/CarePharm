@@ -3391,8 +3391,8 @@ body {
 }
 
 .home-welcome {
-    margin: 0 0 16px;
-    font-size: 16px;
+    margin: 0 0 12px;
+    font-size: 24px;
     font-weight: 700;
     color: #14756f;
 }
@@ -4450,6 +4450,11 @@ a.home-card {
     position: absolute;
     top: 80px;
     left: 21px;
+}
+
+.home-content .console-message {
+    width: 811px;
+    border: 1px solid #cfe3de;
 }
 
 .profile-switch form {
