@@ -3627,6 +3627,28 @@ body {
     color: #0f2233;
 }
 
+.patient-text-large .home-pharmacy,
+.patient-text-extra-large .home-pharmacy {
+    position: static;
+    margin-top: 30px;
+}
+
+.patient-text-large .home-cards,
+.patient-text-extra-large .home-cards {
+    grid-template-columns: repeat(3, 310px);
+    margin-top: 40px;
+}
+
+.patient-text-large .home-refills,
+.patient-text-extra-large .home-refills {
+    grid-column: 1 / -1;
+}
+
+.patient-text-large .home-card.track,
+.patient-text-extra-large .home-card.track {
+    grid-column: auto;
+}
+
 .console-page.find-page {
     background: url("images/find-background.jpg") center / cover no-repeat, #e9f4f1;
 }
@@ -3811,7 +3833,7 @@ body {
 
 .availability-card,
 .availability-pharmacy {
-    width: 1341px;
+    max-width: 1341px;
     border-radius: 30px;
     background: white;
 }
@@ -4487,6 +4509,18 @@ a.home-card {
     gap: 18px;
     align-items: start;
     padding-left: 3px;
+}
+
+.patient-text-large .family-layout,
+.patient-text-extra-large .family-layout {
+    grid-template-columns: 909px;
+}
+
+.patient-text-large .inventory-leaves,
+.patient-text-large .inventory-quote,
+.patient-text-extra-large .inventory-leaves,
+.patient-text-extra-large .inventory-quote {
+    display: none;
 }
 
 .family-main {
