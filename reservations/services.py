@@ -20,7 +20,7 @@ from prescriptions.services import (
 from reservations.models import RefillRequest, Reservation
 from sales.services import record_sale
 
-HOLD_TIME = timedelta(hours=2)
+HOLD_TIME = timedelta(minutes=1)
 SOON_MINUTES = 30
 OPEN_REFILL_STATUSES = ["waiting", "delayed"]
 FIND_LIMIT = 5
